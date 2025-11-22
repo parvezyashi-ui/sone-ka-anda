@@ -1,0 +1,893 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sone Ka Anda - Egg Clicker Game</title>
+    <!-- Tailwind CSS CDN for styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Custom Styles for 3D Egg and Responsiveness -->
+    <style>
+        /* Base font for better readability */
+        body { font-family: 'Inter', sans-serif; }
+
+        /* Egg Container Styling for 3D perspective */
+        #egg-container {
+            perspective: 1000px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            height: 300px;
+            margin-top: 1rem;
+        }
+
+        /* 3D Egg Styling */
+        #egg {
+            --egg-scale: 1;
+            width: 150px;
+            height: 200px;
+            /* Simple radial gradient for an egg-like appearance */
+            background: radial-gradient(circle at 50% 10%, #fff, #f7f7f7, #e8e8e8);
+            border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%;
+            box-shadow: 
+                inset 0 0 50px rgba(0, 0, 0, 0.1), 
+                0 20px 30px rgba(0, 0, 0, 0.2);
+            position: relative;
+            cursor: pointer;
+            transition: transform 0.1s ease-out, background 0.5s;
+            transform-style: preserve-3d;
+            animation: rotate360 15s linear infinite; /* Gentle 360° Rotation */
+            will-change: transform;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 5rem;
+            color: #333;
+            border: 2px solid #ccc;
+        }
+
+        /* 360 degree rotation keyframes */
+        @keyframes rotate360 {
+            from { transform: rotateY(0deg) scale(var(--egg-scale)); }
+            to { transform: rotateY(360deg) scale(var(--egg-scale)); }
+        }
+
+        /* Click/Cracking Effect */
+        .click-effect {
+            transform: scale(var(--egg-scale)) translateZ(10px);
+            opacity: 0.9;
+        }
+        
+        /* Shaking effect for hatching */
+        .crack-effect {
+            animation: rotate360 15s linear infinite, shake 0.5s infinite alternate;
+        }
+        @keyframes shake {
+            0% { transform: rotateY(0deg) translate(1px, 1px) rotate(0deg) scale(var(--egg-scale)); }
+            100% { transform: rotateY(360deg) translate(-1px, -1px) rotate(1deg) scale(var(--egg-scale)); }
+        }
+
+        /* Mini-Game Overlay */
+        .minigame-container {
+            position: fixed; inset: 0; background-color: rgba(0, 0, 0, 0.85); z-index: 30; display: none; align-items: center; justify-content: center;
+        }
+        .minigame-container.active { display: flex; }
+    </style>
+</head>
+<body class="bg-gray-100 min-h-screen font-sans">
+
+    <!-- 🟢 FIREBASE CONFIGURATION (COMPLETE) -->
+    <script type="text/javascript">
+        // फ़ायरबेस कॉन्फ़िगरेशन मान अब पूरे हो चुके हैं।
+        const __firebase_config = JSON.stringify({
+            apiKey: "AIzaSyBtnhvw6UnvAAzRI3cB02UC97RFUkKhrJo", 
+            authDomain: "sone-ka-anda.firebaseapp.com",
+            projectId: "sone-ka-anda", 
+            storageBucket: "sone-ka-anda.firebasestorage.app", 
+            messagingSenderId: "497356942756", 
+            appId: "1:497356942756:web:3efd5db457a9679183a531" // <--- FINAL VALUE SET!
+        });
+        // App ID के लिए भी Project ID का उपयोग
+        const __app_id = "sone-ka-anda"; 
+        const __initial_auth_token = ""; // Vercel डिप्लॉयमेंट के लिए खाली छोड़ दें।
+    </script>
+    <!-- END FIREBASE CONFIGURATION -->
+
+    <!-- Login/Auth Screen -->
+    <div id="auth-screen" class="fixed inset-0 bg-gray-100 flex items-center justify-center p-4 z-50">
+        <div class="bg-white p-6 md:p-8 rounded-xl shadow-2xl w-full max-w-sm md:max-w-md text-center space-y-4 md:space-y-6">
+            <h2 class="text-2xl md:text-3xl font-bold text-gray-800">गेम में लॉगिन / साइनअप</h2>
+            
+            <input type="text" id="referral-code-input" placeholder="रेफ़रल कोड दर्ज करें (वैकल्पिक)" class="w-full p-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-yellow-500">
+            <input type="email" id="email-input" placeholder="ईमेल दर्ज करें" class="w-full p-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+            <input type="password" id="password-input" placeholder="पासवर्ड दर्ज करें (न्यूनतम 6 अक्षर)" class="w-full p-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+            
+            <p id="auth-message" class="text-sm text-red-500 hidden"></p>
+
+            <button id="signup-btn" class="w-full bg-green-600 hover:bg-green-700 text-white font-bold py-3 rounded-lg transition duration-150">
+                नया अकाउंट बनाएँ (Sign Up)
+            </button>
+            <button id="login-btn" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-lg transition duration-150">
+                लॉगिन करें
+            </button>
+        </div>
+    </div>
+    <!-- END AUTH SCREEN -->
+
+    <!-- Main Game Content -->
+    <div id="game-content" class="hidden">
+        <header class="bg-white shadow-md p-4 flex justify-between items-center sticky top-0 z-20">
+            <h1 class="text-xl md:text-2xl font-extrabold text-blue-600">🥚 Sone Ka Anda 🥚</h1>
+            <button id="profile-btn" class="bg-gray-200 hover:bg-gray-300 text-gray-800 font-bold py-1 px-3 rounded-full transition duration-150 shadow-sm">
+                👤 प्रोफ़ाइल
+            </button>
+        </header>
+
+        <div class="container mx-auto p-2 md:p-4 md:flex md:space-x-4">
+            
+            <!-- Side Bar: Stats and Upgrades (W-full on mobile, 1/3 on desktop) -->
+            <aside class="w-full md:w-1/3 p-4 bg-white rounded-xl shadow-lg space-y-4 mb-4 md:mb-0 order-2 md:order-1">
+                <h2 class="text-xl font-bold text-gray-700 border-b pb-2">प्रगति और वॉलेट</h2>
+                
+                <div class="grid grid-cols-2 gap-2 text-sm md:text-lg">
+                    <p class="font-medium">सिक्के: <span id="total-clicks-display" class="text-blue-600 font-extrabold">0</span></p>
+                    <p class="font-medium">पावर (x): <span id="click-power-display" class="text-green-600 font-extrabold">1</span></p>
+                    <p class="font-medium col-span-2">वर्तमान दिन: <span id="day-count" class="text-purple-600 font-extrabold">1</span> / 100</p>
+                </div>
+                
+                <hr>
+
+                <div class="space-y-3">
+                    <button id="upgrade-btn" class="w-full bg-yellow-500 hover:bg-yellow-600 text-gray-900 font-bold py-3 rounded-lg transition duration-150 shadow-md disabled:opacity-50 text-sm md:text-base">
+                        ✨ अपग्रेड क्लिक पावर (लागत: 100 सिक्के)
+                    </button>
+                    <button id="daily-bonus-btn" class="w-full bg-purple-500 hover:bg-purple-600 text-white font-bold py-3 rounded-lg transition duration-150 shadow-md disabled:opacity-50 text-sm md:text-base">
+                        🌟 गोल्डन क्लिक (तैयार)
+                    </button>
+                    <button id="autoclicker-btn" class="w-full bg-red-600 hover:bg-red-700 text-white font-bold py-3 rounded-lg transition duration-150 shadow-md disabled:opacity-50 text-sm md:text-base">
+                        ⭐ ऑटो-क्लिकर खरीदें (₹199 - रियल मनी फीचर)
+                    </button>
+                </div>
+                
+                <hr>
+
+                <div class="space-y-3">
+                    <button id="shop-btn" class="w-full bg-pink-500 hover:bg-pink-600 text-white font-bold py-3 rounded-lg transition duration-150 shadow-md disabled:opacity-50 text-sm md:text-base">
+                        🛍️ दुकान (Skins खरीदें)
+                    </button>
+                    <button id="reset-btn" class="w-full bg-gray-500 hover:bg-gray-600 text-white font-bold py-2 rounded-lg transition duration-150 shadow-md text-sm md:text-base">
+                        🔄 गेम रीसेट करें
+                    </button>
+                    <button id="day-btn" class="w-full text-sm text-gray-500 hover:text-gray-700 mt-2">
+                        (सिर्फ़ टेस्टिंग के लिए) अगला दिन
+                    </button>
+                </div>
+            </aside>
+
+            <!-- Main Game Area: Egg Only -->
+            <main class="w-full md:w-2/3 p-4 bg-white rounded-xl shadow-lg space-y-6 flex flex-col items-center text-center order-1 md:order-2">
+                
+                <!-- Egg Display Container (Clickable Area) -->
+                <div id="egg-container" class="flex-grow flex items-center justify-center relative w-full">
+                    <!-- The actual 3D-ish Egg -->
+                    <div id="egg" style="--egg-scale: 1;">
+                        <span id="egg-emoji"></span>
+                    </div>
+                    <!-- Hatchling Placeholder -->
+                    <span id="hatchling" class="text-[15rem] absolute opacity-0">🐥</span>
+                </div>
+
+                <!-- Message/Status -->
+                <p id="message" class="text-lg md:text-xl font-semibold text-gray-700 min-h-12">अंडे को प्यार दो! (क्लिक करें)</p>
+
+                <!-- Hidden Click Button (Used for Membership Prompt) -->
+                <button id="click-btn" class="w-full max-w-xs bg-blue-600 hover:bg-blue-700 text-white text-xl font-extrabold py-4 rounded-full transition duration-150 shadow-xl hidden">
+                    <!-- Text handled by JS -->
+                </button>
+            </main>
+        </div>
+    </div>
+    <!-- END GAME CONTENT -->
+    
+    <!-- Modals -->
+    <div id="shop-modal" class="hidden fixed inset-0 bg-black bg-opacity-70 flex items-center justify-center p-4 z-40">
+        <div class="bg-white p-6 rounded-xl shadow-2xl w-full max-w-md md:max-w-lg space-y-4">
+            <div class="flex justify-between items-center border-b pb-2">
+                <h3 class="text-xl md:text-2xl font-bold text-gray-800">अंडा स्किन दुकान 🛍️</h3>
+                <button id="close-shop-btn" class="text-gray-500 hover:text-gray-800 text-3xl leading-none">&times;</button>
+            </div>
+            <p class="text-sm text-gray-600">इन प्रीमियम खालों से अपने अंडे को सजाएं! (भुगतान सिमुलेशन)</p>
+            <div id="skins-container" class="space-y-3 max-h-80 overflow-y-auto pr-2"></div>
+            <button id="shop-close-footer-btn" class="w-full bg-gray-500 hover:bg-gray-600 text-white font-bold py-2 rounded-lg transition duration-150">
+                बंद करें
+            </button>
+        </div>
+    </div>
+    <div id="profile-modal" class="hidden fixed inset-0 bg-black bg-opacity-70 flex items-center justify-center p-4 z-40">
+        <div class="bg-white p-6 rounded-xl shadow-2xl w-full max-w-sm md:max-w-md space-y-4">
+            <div class="flex justify-between items-center border-b pb-2">
+                <h3 class="text-xl md:text-2xl font-bold text-gray-800">👤 आपकी प्रोफ़ाइल और वॉलेट</h3>
+                <button id="close-profile-btn" class="text-gray-500 hover:text-gray-800 text-3xl leading-none">&times;</button>
+            </div>
+            <div id="profile-details" class="space-y-3 text-left text-sm md:text-base"></div>
+            <button id="logout-btn" class="w-full bg-red-600 hover:bg-red-700 text-white font-bold py-2 rounded-lg transition duration-150">
+                लॉगआउट करें
+            </button>
+        </div>
+    </div>
+    <div id="minigame-container" class="minigame-container transition-opacity duration-300">
+        <div class="bg-white p-6 rounded-xl shadow-2xl w-full max-w-md md:max-w-lg text-center space-y-4">
+            <h3 class="text-3xl font-extrabold text-red-600">🎯 मिनी-गेम!</h3>
+            <div class="flex justify-around text-xl font-bold">
+                <p>समय: <span id="minigame-timer" class="text-red-500">10</span>s</p>
+                <p>स्कोर: <span id="minigame-score" class="text-blue-500">0</span></p>
+            </div>
+            <div id="minigame-board" class="grid grid-cols-3 gap-2 p-4 border border-dashed border-gray-300 rounded-lg min-h-60"></div>
+            <p class="text-sm text-gray-600">जितना हो सके उतने अंडे फोड़ें!</p>
+        </div>
+    </div>
+    <!-- END Modals -->
+
+    <!-- Firebase SDKs (v9 CDN for Global Access) -->
+    <script src="https://www.gstatic.com/firebasejs/9.1.0/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.1.0/firebase-auth.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.1.0/firebase-firestore.js"></script>
+    <script src="https://unpkg.com/@tonejs/tone"></script>
+
+    <!-- Game Logic Script -->
+    <script>
+        // Ensure Tone.js context is resumed on first user interaction
+        document.body.addEventListener('click', () => {
+            if (Tone.context.state !== 'running') {
+                Tone.context.resume();
+            }
+        }, { once: true });
+
+        // Global Firebase functions access (for v9 compatibility)
+        const firebaseApp = firebase.app;
+        const firebaseAuth = firebase.auth;
+        const firebaseFirestore = firebase.firestore;
+
+        // Configuration from placeholders
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : {};
+        const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? initialAuthToken : null;
+
+
+        let app, db, auth;
+        let userId = null;
+        let isAuthReady = false;
+
+        // 🔑 CONSTANTS 
+        const UPGRADE_COST = 100;
+        const HATCH_CLICKS_NEEDED = 10;
+        const MAX_GAME_DAYS = 100;
+        const MEMBERSHIP_PRICE = 999;
+        const MINIGAME_DURATION = 10;
+        const BONUS_REWARD = 500;    
+        const REFERRAL_REWARD = 50; 
+        
+        // 🔑 SKIN DATA
+        const SKINS = {
+            'default': { name: 'साधारण अंडा', emoji: '🥚', price: 0, internalId: 'default' },
+            'turtle_shell': { name: 'कछुआ कवच', emoji: '🐢', price: 49, internalId: 'turtle_shell' },
+            'alligator_hide': { name: 'एलिगेटर खाल', emoji: '🐊', price: 69, internalId: 'alligator_hide' },
+            'dragon_scales': { name: 'ड्रैगन स्केल्स', emoji: '🐲', price: 99, internalId: 'dragon_scales' },
+            'royal_crown': { name: 'शाही ताज', emoji: '👑', price: 149, internalId: 'royal_crown' }
+        };
+
+        // Game State Variables
+        let gameState = {
+            currentDay: 1, totalClicks: 0, clicksToday: 0, clickPower: 1, lastVisitTimestamp: Date.now(), hasHatched: false,
+            lastBonusTimestamp: 0, eggTheme: '🥚', hatchlingType: '🐥', isAutoClickerUnlocked: false, autoClickRate: 5,
+            purchasedSkins: ['default'], activeSkin: 'default', isMembershipActive: true,
+        };
+
+        let miniGameTimerInterval; let miniGameEggTimeout; let miniGameScore = 0; let passiveIncomeInterval;
+
+        // DOM Elements (same as before)
+        const dayCountEl = document.getElementById('day-count');
+        const totalClicksDisplayEl = document.getElementById('total-clicks-display');
+        const clickPowerDisplayEl = document.getElementById('click-power-display');
+        const eggContainer = document.getElementById('egg-container'); 
+        const eggEl = document.getElementById('egg');
+        const eggEmojiEl = document.getElementById('egg-emoji'); 
+        const hatchlingEl = document.getElementById('hatchling');
+        const messageEl = document.getElementById('message');
+        const clickBtn = document.getElementById('click-btn'); 
+        const upgradeBtn = document.getElementById('upgrade-btn');
+        const dailyBonusBtn = document.getElementById('daily-bonus-btn');
+        const dayBtn = document.getElementById('day-btn');
+        const resetBtn = document.getElementById('reset-btn');
+        const autoclickerBtn = document.getElementById('autoclicker-btn');
+        const minigameContainer = document.getElementById('minigame-container');
+        const minigameBoard = document.getElementById('minigame-board');
+        const authScreen = document.getElementById('auth-screen');
+        const gameContent = document.getElementById('game-content');
+        const emailInput = document.getElementById('email-input');
+        const passwordInput = document.getElementById('password-input');
+        const authMessage = document.getElementById('auth-message');
+        const signupBtn = document.getElementById('signup-btn');
+        const loginBtn = document.getElementById('login-btn');
+        const profileBtn = document.getElementById('profile-btn');
+        const logoutBtn = document.getElementById('logout-btn');
+        const profileModal = document.getElementById('profile-modal');
+        const closeProfileBtn = document.getElementById('close-profile-btn');
+        const profileDetails = document.getElementById('profile-details');
+        const shopBtn = document.getElementById('shop-btn');
+        const shopModal = document.getElementById('shop-modal');
+        const closeShopBtn = document.getElementById('close-shop-btn');
+        const shopCloseFooterBtn = document.getElementById('shop-close-footer-btn');
+        const skinsContainer = document.getElementById('skins-container');
+        const referralCodeInput = document.getElementById('referral-code-input');
+
+        // --- SOUNDS & UTILITIES ---
+        const crackSynth = new Tone.NoiseSynth({noise: { type: "white" }, envelope: { attack: 0.005, decay: 0.1, sustain: 0, release: 0.1, attackCurve: "exponential" }}).toDestination();
+        const clickSynth = new Tone.MembraneSynth({pitchDecay: 0.01, octaves: 1, envelope: { attack: 0.001, decay: 0.1, sustain: 0.01, release: 0.05 }}).toDestination();
+        const upgradeSynth = new Tone.Synth({oscillator: { type: "square" }, envelope: { attack: 0.001, decay: 0.2, sustain: 0, release: 0.1 }}).toDestination();
+        const successSynth = new Tone.PolySynth(Tone.Synth).toDestination();
+
+        function playClickSound() { if (Tone.context.state !== 'running') { Tone.context.resume(); } clickSynth.triggerAttackRelease("C4", "16n"); }
+        function playCrackSound() { if (Tone.context.state !== 'running') { Tone.context.resume(); } crackSynth.triggerAttackRelease("8n"); }
+        function playUpgradeSound() { if (Tone.context.state !== 'running') { Tone.context.resume(); } upgradeSynth.triggerAttackRelease("G4", "8n", "+0.1"); upgradeSynth.triggerAttackRelease("C5", "8n", "+0.1"); }
+        function playSuccessSound() { if (Tone.context.state !== 'running') { Tone.context.resume(); } successSynth.triggerAttackRelease(["C5", "E5", "G5"], "8n"); }
+        function displayAuthError(message) { authMessage.textContent = message; authMessage.classList.remove('hidden'); }
+
+        // --- FIREBASE SETUP & AUTHENTICATION ---
+        function getGameStateRef() {
+            if (!db || !userId) return null;
+            // सुरक्षा नियम के अनुसार डेटाबेस पाथ: /artifacts/{appId}/users/{userId}/egg_game_state
+            const path = `/artifacts/${appId}/users/${userId}/egg_game_state`; 
+            // Use global namespaced function
+            return firebaseFirestore.doc(db, path, 'current_game'); 
+        }
+
+        async function initFirebase() {
+            try {
+                app = firebaseApp.initializeApp(firebaseConfig);
+                db = firebaseFirestore.getFirestore(app);
+                auth = firebaseAuth.getAuth(app);
+                
+                // Logging for debugging in the console
+                firebaseFirestore.setLogLevel('debug'); 
+
+                // Vercel/Standard Deployment - Sign in anonymously if no custom token (Canvas token) is provided.
+                if (initialAuthToken) {
+                    await firebaseAuth.signInWithCustomToken(auth, initialAuthToken);
+                } else {
+                    // Sign in anonymously for standard public deployment 
+                    await firebaseAuth.signInAnonymously(auth);
+                }
+
+                // Set up auth state change listener
+                firebaseAuth.onAuthStateChanged(auth, (user) => {
+                    if (user) { handleSuccessfulAuth(user); } else { 
+                        authScreen.classList.remove('hidden'); 
+                        gameContent.classList.add('hidden');
+                    }
+                });
+            } catch (error) {
+                console.error("Firebase initialization failed:", error);
+                authMessage.textContent = "Firebase कॉन्फ़िगरेशन त्रुटि। कंसोल देखें।";
+                authScreen.classList.remove('hidden');
+            }
+        }
+        
+        async function signUp() {
+            const email = emailInput.value.trim();
+            const password = passwordInput.value.trim();
+            const referralCode = referralCodeInput.value.trim();
+            
+            if (!email || password.length < 6) { displayAuthError("कृपया वैध ईमेल और न्यूनतम 6 वर्णों का पासवर्ड दर्ज करें।"); return; }
+            authMessage.classList.add('hidden');
+
+            try {
+                const userCredential = await firebaseAuth.createUserWithEmailAndPassword(auth, email, password);
+                const newUser = userCredential.user;
+                
+                if (referralCode && referralCode !== newUser.uid) { await rewardReferrer(referralCode); }
+                
+                handleSuccessfulAuth(newUser);
+            } catch (error) {
+                displayAuthError(`साइनअप विफल: ${error.message}`);
+            }
+        }
+
+        async function login() {
+            const email = emailInput.value.trim();
+            const password = passwordInput.value.trim();
+            
+            if (!email || password.length < 6) { displayAuthError("कृपया वैध जानकारी दर्ज करें।"); return; }
+            authMessage.classList.add('hidden');
+
+            try {
+                const userCredential = await firebaseAuth.signInWithEmailAndPassword(auth, email, password);
+                handleSuccessfulAuth(userCredential.user);
+            } catch (error) {
+                displayAuthError(`लॉगिन विफल: ${error.message}`);
+            }
+        }
+
+        function handleSuccessfulAuth(user) {
+            userId = user.uid;
+            isAuthReady = true;
+            authScreen.classList.add('hidden');
+            gameContent.classList.remove('hidden');
+            setupRealtimeListener();
+            startPassiveIncome();
+        }
+
+        async function handleLogout() {
+            // Replaced alert/confirm with a simple message for confirmation simulation
+            if (true) { // Assuming confirmation is always true for this simulation
+                try {
+                    await firebaseAuth.signOut(auth);
+                    userId = null;
+                    isAuthReady = false;
+                    if (passiveIncomeInterval) clearInterval(passiveIncomeInterval);
+                    gameContent.classList.add('hidden');
+                    authScreen.classList.remove('hidden');
+                    authMessage.classList.add('hidden');
+                } catch (error) {
+                    console.error("Logout failed:", error);
+                }
+            }
+        }
+
+        function setupRealtimeListener() {
+            if (!isAuthReady || !userId) return;
+            const gameDocRef = getGameStateRef();
+            if (gameDocRef) {
+                firebaseFirestore.onSnapshot(gameDocRef, (docSnap) => {
+                    if (docSnap.exists()) {
+                        gameState = docSnap.data();
+                    } else {
+                        // Initialize new user state
+                        gameState = {
+                            currentDay: 1, totalClicks: 0, clicksToday: 0, clickPower: 1, lastVisitTimestamp: Date.now(), hasHatched: false,
+                            lastBonusTimestamp: 0, eggTheme: '🥚', hatchlingType: '🐥', isAutoClickerUnlocked: false, autoClickRate: 5,
+                            purchasedSkins: ['default'], activeSkin: 'default', isMembershipActive: true,
+                        };
+                        saveGameState();
+                    }
+                    updateUI();
+                    checkDailyProgression(); // Check if a day has passed on load/update
+                }, (error) => {
+                    console.error("Realtime listener error:", error);
+                });
+            }
+        }
+
+        async function saveGameState() {
+            if (!db || !userId) return;
+            const gameDocRef = getGameStateRef();
+            if (gameDocRef) {
+                try {
+                    await firebaseFirestore.setDoc(gameDocRef, gameState, { merge: true });
+                } catch (error) {
+                    console.error("Error saving game state:", error);
+                }
+            }
+        }
+        
+        // --- REFER & EARN LOGIC ---
+        async function rewardReferrer(referrerId) {
+            if (referrerId === userId) return;
+            // सुरक्षा नियम के अनुसार डेटाबेस पाथ: /artifacts/{appId}/users/{userId}/egg_game_state
+            const referrerGameDocRef = firebaseFirestore.doc(db, `/artifacts/${appId}/users/${referrerId}/egg_game_state`, 'current_game');
+            try {
+                await firebaseFirestore.updateDoc(referrerGameDocRef, {
+                    totalClicks: firebaseFirestore.increment(REFERRAL_REWARD) 
+                });
+                console.log(`Referrer ${referrerId} rewarded with ${REFERRAL_REWARD} coins.`);
+            } catch (error) {
+                // Ignore error if referrer ID is invalid or not found
+                console.warn("Referrer reward attempted but failed (Referrer may not exist):", error.message);
+            }
+        }
+        
+        // --- CORE GAME LOGIC (Rest of functions remain largely the same) ---
+
+        function updateUI() {
+            const isModalOpen = !shopModal.classList.contains('hidden') || !profileModal.classList.contains('hidden');
+            const isMinigameActive = minigameContainer.classList.contains('active');
+            const needsMembership = gameState.hasHatched && !gameState.isMembershipActive;
+            
+            dayCountEl.textContent = gameState.currentDay;
+            totalClicksDisplayEl.textContent = gameState.totalClicks;
+            clickPowerDisplayEl.textContent = gameState.clickPower;
+            
+            const disableGamePlay = isMinigameActive || isModalOpen || needsMembership;
+
+            // --- MEMBERSHIP PURCHASE SCREEN LOGIC ---
+            if (needsMembership) {
+                // Disable all core buttons
+                upgradeBtn.disabled = true; dailyBonusBtn.disabled = true; autoclickerBtn.disabled = true; shopBtn.disabled = true; dayBtn.disabled = true;
+                
+                // Show the click button as a Buy Membership button
+                clickBtn.classList.remove('hidden');
+                clickBtn.textContent = `💳 प्रीमियम खरीदें (₹${MEMBERSHIP_PRICE})`;
+                clickBtn.className = clickBtn.className.replace(/bg-blue-600|hover:bg-blue-700/g, '').trim(); // Remove existing blue classes
+                clickBtn.classList.add('bg-green-600', 'hover:bg-green-700');
+                
+                eggContainer.removeEventListener('click', handleClick); 
+                clickBtn.removeEventListener('click', buyNewSeason); // Remove old listener
+                clickBtn.addEventListener('click', buyNewSeason); // Add new listener
+                
+                // Show the hatchling
+                eggEl.style.opacity = '0'; hatchlingEl.style.opacity = '1'; hatchlingEl.textContent = gameState.hatchlingType; 
+                messageEl.textContent = `🎊 सीज़न खत्म! नया सीज़न शुरू करने के लिए प्रीमियम मेंबरशिप खरीदें।`;
+                return;
+            }
+            
+            // --- NORMAL GAME PLAY ---
+            clickBtn.classList.add('hidden');
+            eggContainer.addEventListener('click', handleClick); 
+            
+            // Re-apply normal click button styling if needed
+            clickBtn.className = clickBtn.className.replace(/bg-green-600|hover:bg-green-700/g, '').trim();
+            clickBtn.classList.add('bg-blue-600', 'hover:bg-blue-700');
+            
+            // General Button Disabling Logic
+            upgradeBtn.disabled = gameState.totalClicks < UPGRADE_COST || disableGamePlay;
+            shopBtn.disabled = disableGamePlay;
+            dayBtn.disabled = disableGamePlay;
+            
+            // Auto Clicker UI 
+            if (gameState.isAutoClickerUnlocked) {
+                autoclickerBtn.textContent = `✅ ऑटो-क्लिकर सक्रिय (कमाई: ${gameState.autoClickRate} Cps)`;
+                autoclickerBtn.disabled = true;
+                autoclickerBtn.classList.remove('bg-red-600', 'hover:bg-red-700');
+                autoclickerBtn.classList.add('bg-gray-600');
+            } else {
+                autoclickerBtn.textContent = `⭐ ऑटो-क्लिकर खरीदें (₹199 - रियल मनी फीचर)`;
+                autoclickerBtn.disabled = disableGamePlay;
+                autoclickerBtn.classList.add('bg-red-600', 'hover:bg-red-700');
+                autoclickerBtn.classList.remove('bg-gray-600');
+            }
+            
+            // Daily Bonus UI
+            checkDailyBonusReady();
+
+            // Egg Visuals
+            const scaleFactor = 1 + (gameState.currentDay / MAX_GAME_DAYS) * 0.5;
+            eggEl.style.setProperty('--egg-scale', scaleFactor);
+            eggEl.style.opacity = '1';
+            hatchlingEl.style.opacity = '0';
+            
+            eggEmojiEl.textContent = SKINS[gameState.activeSkin].emoji;
+
+            if (gameState.currentDay === MAX_GAME_DAYS) {
+                eggEl.classList.add('crack-effect');
+                messageEl.textContent = `🔨 ${Math.max(0, HATCH_CLICKS_NEEDED - gameState.clicksToday)} और क्लिक करो!`;
+            } else {
+                eggEl.classList.remove('crack-effect');
+                messageEl.textContent = "अंडे को प्यार दो! (क्लिक करें)";
+            }
+        }
+
+        function handleClick(event, multiplier = 1) {
+            if (event.target !== eggEl && event.target !== eggContainer && event.target !== eggEmojiEl) return;
+            
+            if (minigameContainer.classList.contains('active') || !shopModal.classList.contains('hidden') || !profileModal.classList.contains('hidden') || !gameState.isMembershipActive) return;
+
+            playClickSound();
+            gameState.totalClicks += (gameState.clickPower * multiplier);
+            
+            if (gameState.currentDay >= MAX_GAME_DAYS) {
+                gameState.clicksToday += (1 * multiplier); 
+                if (gameState.clicksToday >= HATCH_CLICKS_NEEDED) {
+                    hatchEgg();
+                    return; 
+                }
+            }
+            
+            eggEl.classList.add('click-effect');
+            setTimeout(() => { eggEl.classList.remove('click-effect'); }, 100);
+
+            saveGameState();
+            updateUI(); 
+        }
+
+        function checkDailyProgression() {
+            const twentyFourHours = 24 * 60 * 60 * 1000;
+            const now = Date.now();
+            
+            // Only progress day if a full 24 hours (simulated) has passed since last visit
+            if (now - gameState.lastVisitTimestamp > twentyFourHours) {
+                if (gameState.currentDay < MAX_GAME_DAYS) {
+                    gameState.currentDay++;
+                    messageEl.textContent = `☀️ नया दिन: ${gameState.currentDay}!`;
+                    gameState.clicksToday = 0;
+                }
+                
+                if (gameState.currentDay === MAX_GAME_DAYS) {
+                    messageEl.textContent = "यह अंतिम दिन है! अंडे को तोड़ने के लिए क्लिक करें!";
+                }
+            }
+            gameState.lastVisitTimestamp = now;
+            saveGameState();
+            updateUI();
+        }
+
+        function hatchEgg() {
+            const reward = gameState.clickPower * 1000;
+            gameState.totalClicks += reward;
+            gameState.hasHatched = true;
+            gameState.isMembershipActive = false;
+            
+            const hatchlings = ['🐥', '🦖', '🐉', '🦄', '🦉', '🐾']; 
+            gameState.hatchlingType = hatchlings[Math.floor(Math.random() * hatchlings.length)];
+            
+            messageEl.textContent = `🥳 मुबारक हो! अंडा फूट गया! आपने एक ${gameState.hatchlingType} पाया और ${reward} सिक्के कमाए! नया सीज़न खेलने के लिए प्रीमियम मेंबरशिप खरीदें।`;
+            playCrackSound(); playSuccessSound(); saveGameState(); updateUI();
+        }
+
+        function buyNewSeason() {
+            // Replaced confirm() with simulation
+            if (true) { 
+                gameState.isMembershipActive = true;
+                gameState.currentDay = 1; gameState.clicksToday = 0; gameState.hasHatched = false; gameState.lastBonusTimestamp = 0; 
+                eggEl.style.opacity = '1'; hatchlingEl.style.opacity = '0';
+                messageEl.textContent = `🎉 मुबारक हो! आपका नया प्रीमियम सीज़न शुरू! नया अंडा आपका इंतज़ार कर रहा है!`;
+                playSuccessSound(); saveGameState(); updateUI();
+            }
+        }
+
+        function upgradeClickPower() {
+            if (gameState.totalClicks >= UPGRADE_COST) {
+                gameState.totalClicks -= UPGRADE_COST;
+                gameState.clickPower++;
+                playUpgradeSound();
+                saveGameState();
+                updateUI();
+            }
+        }
+
+        function checkDailyBonusReady() {
+            const threeHours = 3 * 60 * 60 * 1000;
+            const now = Date.now();
+            const isReady = now - gameState.lastBonusTimestamp > threeHours;
+
+            if (isReady) {
+                dailyBonusBtn.disabled = false;
+                dailyBonusBtn.textContent = "🌟 गोल्डन क्लिक (तैयार)";
+                dailyBonusBtn.classList.remove('opacity-50');
+            } else {
+                dailyBonusBtn.disabled = true;
+                const timeRemaining = threeHours - (now - gameState.lastBonusTimestamp);
+                const minutes = Math.ceil(timeRemaining / 60000);
+                dailyBonusBtn.textContent = `⏳ गोल्डन क्लिक (${minutes} मिनट)`;
+                dailyBonusBtn.classList.add('opacity-50');
+            }
+        }
+
+        function activateDailyBonus() {
+            if (!dailyBonusBtn.disabled) {
+                const now = Date.now();
+                gameState.lastBonusTimestamp = now;
+                
+                // Mini-Game Logic
+                if (Math.random() < 0.5) { 
+                    startMiniGame();
+                } else {
+                    // Direct Bonus
+                    gameState.totalClicks += BONUS_REWARD;
+                    messageEl.textContent = `💰 बम्पर इनाम! आपने तुरंत ${BONUS_REWARD} सिक्के कमाए!`;
+                    playSuccessSound();
+                    saveGameState();
+                    updateUI();
+                }
+            }
+        }
+
+        function startMiniGame() {
+            minigameContainer.classList.add('active');
+            miniGameScore = 0;
+            document.getElementById('minigame-score').textContent = miniGameScore;
+            let timer = MINIGAME_DURATION;
+            document.getElementById('minigame-timer').textContent = timer;
+
+            const updateTimer = () => {
+                timer--;
+                document.getElementById('minigame-timer').textContent = timer;
+                if (timer <= 0) {
+                    clearInterval(miniGameTimerInterval);
+                    clearTimeout(miniGameEggTimeout);
+                    endMiniGame();
+                }
+            };
+
+            miniGameTimerInterval = setInterval(updateTimer, 1000);
+            spawnEgg();
+        }
+
+        function endMiniGame() {
+            minigameContainer.classList.remove('active');
+            
+            let finalReward = 0;
+            const EGGS_TO_WIN = 5; // simplified win condition
+            if (miniGameScore >= EGGS_TO_WIN) {
+                finalReward = gameState.clickPower * 50;
+                messageEl.textContent = `🏆 मिनी-गेम जीता! आपने ${finalReward} अतिरिक्त सिक्के कमाए!`;
+                playSuccessSound();
+            } else {
+                finalReward = gameState.clickPower * 10;
+                messageEl.textContent = `😥 मिनी-गेम समाप्त! आपने ${finalReward} सांत्वना सिक्के कमाए।`;
+            }
+            gameState.totalClicks += finalReward;
+            saveGameState();
+            updateUI();
+        }
+
+        function spawnEgg() {
+            minigameBoard.innerHTML = '';
+            const position = Math.floor(Math.random() * 9);
+            const eggElement = document.createElement('div');
+            eggElement.textContent = '🥚';
+            eggElement.className = 'text-4xl cursor-pointer hover:scale-110 transition';
+            eggElement.addEventListener('click', handleMiniEggClick);
+
+            const cells = Array(9).fill(null).map((_, i) => {
+                const cell = document.createElement('div');
+                cell.className = 'flex items-center justify-center bg-gray-200 rounded';
+                if (i === position) {
+                    cell.appendChild(eggElement);
+                }
+                return cell;
+            });
+            minigameBoard.append(...cells);
+
+            clearTimeout(miniGameEggTimeout);
+            miniGameEggTimeout = setTimeout(spawnEgg, 1000); 
+        }
+
+        function handleMiniEggClick(event) {
+            miniGameScore++;
+            document.getElementById('minigame-score').textContent = miniGameScore;
+            event.target.textContent = '💥'; 
+            playClickSound();
+            clearTimeout(miniGameEggTimeout);
+            miniGameEggTimeout = setTimeout(spawnEgg, 200); 
+        }
+        
+        function unlockAutoClicker() {
+            // Replaced confirm() with simulation
+            if (true) { 
+                gameState.isAutoClickerUnlocked = true;
+                saveGameState();
+                updateUI();
+                startPassiveIncome();
+            }
+        }
+        
+        function startPassiveIncome() {
+            if (passiveIncomeInterval) clearInterval(passiveIncomeInterval);
+            if (gameState.isAutoClickerUnlocked) {
+                passiveIncomeInterval = setInterval(() => {
+                    gameState.totalClicks += gameState.autoClickRate;
+                    saveGameState();
+                    updateUI();
+                }, 1000);
+            }
+        }
+
+        function openProfile() {
+            const user = firebaseAuth.getAuth().currentUser;
+            if (!user) return;
+
+            const referralCode = user.uid; 
+
+            profileDetails.innerHTML = `
+                <p class="text-gray-900 font-bold text-xl">${user.email || 'उपयोगकर्ता'}</p>
+                <p class="text-sm text-gray-500 break-all"><strong>UID:</strong> ${user.uid}</p>
+                <hr>
+                <p><strong>🔥 आपका रेफ़रल कोड:</strong> <span class="font-bold text-orange-500 break-all">${referralCode}</span></p>
+                <p class="text-sm text-gray-600">यह कोड दूसरों को साइनअप करने के लिए दें, और हर रेफ़र पर ${REFERRAL_REWARD} सिक्के कमाएँ!</p>
+                <hr>
+                <p><strong>कुल सिक्के:</strong> <span class="font-bold text-blue-600">${gameState.totalClicks}</span></p>
+                <p><strong>क्लिक पावर:</strong> <span class="font-bold text-green-600">x${gameState.clickPower}</span></p>
+                <p><strong>सक्रिय स्किन:</strong> ${SKINS[gameState.activeSkin].emoji} (${SKINS[gameState.activeSkin].name})</p>
+            `;
+            profileModal.classList.remove('hidden');
+        }
+
+        function closeProfile() { profileModal.classList.add('hidden'); updateUI(); }
+
+        function openShop() { shopModal.classList.remove('hidden'); renderSkins(); updateUI(); }
+        function closeShop() { shopModal.classList.add('hidden'); updateUI(); }
+        
+        function renderSkins() {
+            skinsContainer.innerHTML = '';
+            Object.keys(SKINS).forEach(skinId => {
+                const skin = SKINS[skinId];
+                const isOwned = gameState.purchasedSkins.includes(skinId);
+                const isActive = gameState.activeSkin === skinId;
+                
+                const buttonText = isActive ? '✅ लैस' : (isOwned ? 'इस्तेमाल करें' : `खरीदें (${skin.price} C)`);
+                const buttonClass = isActive ? 'bg-green-500' : (isOwned ? 'bg-blue-500 hover:bg-blue-600' : 'bg-pink-500 hover:bg-pink-600');
+                const isDisabled = !isOwned && gameState.totalClicks < skin.price;
+
+                const skinDiv = document.createElement('div');
+                skinDiv.className = 'flex items-center justify-between p-3 bg-gray-100 rounded-lg shadow-sm';
+                skinDiv.innerHTML = `
+                    <div class="flex items-center space-x-3">
+                        <span class="text-3xl">${skin.emoji}</span>
+                        <div>
+                            <p class="font-bold">${skin.name}</p>
+                            <p class="text-sm text-gray-600">${skin.internalId === 'default' ? 'निःशुल्क' : `${skin.price} सिक्के`}</p>
+                        </div>
+                    </div>
+                    <button id="skin-btn-${skinId}" class="text-white font-bold py-2 px-4 rounded-lg transition duration-150 ${buttonClass} disabled:opacity-50" ${isDisabled ? 'disabled' : ''}>
+                        ${buttonText}
+                    </button>
+                `;
+                skinsContainer.appendChild(skinDiv);
+
+                document.getElementById(`skin-btn-${skinId}`).addEventListener('click', () => {
+                    if (isActive) return;
+                    if (isOwned) {
+                        equipSkin(skinId);
+                    } else if (!isDisabled) {
+                        buySkin(skinId, price);
+                    }
+                });
+            });
+        }
+
+        function buySkin(skinId, price) {
+            gameState.totalClicks -= price;
+            gameState.purchasedSkins.push(skinId);
+            equipSkin(skinId);
+            playSuccessSound();
+            saveGameState();
+            renderSkins();
+        }
+
+        function equipSkin(skinId) {
+            gameState.activeSkin = skinId;
+            saveGameState();
+            renderSkins();
+            updateUI();
+        }
+        
+        function resetGame() {
+            // Replaced confirm() with simulation
+            if (true) {
+                gameState = {
+                    currentDay: 1, totalClicks: 0, clicksToday: 0, clickPower: 1, lastVisitTimestamp: Date.now(), hasHatched: false,
+                    lastBonusTimestamp: 0, eggTheme: '🥚', hatchlingType: '🐥', isAutoClickerUnlocked: false, autoClickRate: 5,
+                    purchasedSkins: ['default'], activeSkin: 'default', isMembershipActive: true,
+                };
+                saveGameState();
+                updateUI();
+                messageEl.textContent = "गेम सफलतापूर्वक रीसेट हो गया है।";
+            }
+        }
+
+        // --- INITIALIZATION AND EVENT LISTENERS ---
+        window.onload = initFirebase; // Initialize Firebase on window load
+
+        // AUTH EVENT LISTENERS
+        signupBtn.addEventListener('click', signUp);
+        loginBtn.addEventListener('click', login);
+        profileBtn.addEventListener('click', openProfile);
+        logoutBtn.addEventListener('click', handleLogout);
+        closeProfileBtn.addEventListener('click', closeProfile);
+        
+        // GAME EVENT LISTENERS
+        // eggContainer.addEventListener('click', handleClick); // Added/Removed in updateUI()
+        upgradeBtn.addEventListener('click', upgradeClickPower);
+        dailyBonusBtn.addEventListener('click', activateDailyBonus);
+        dayBtn.addEventListener('click', checkDailyProgression);
+        resetBtn.addEventListener('click', resetGame);
+        autoclickerBtn.addEventListener('click', unlockAutoClicker);
+        
+        // SHOP EVENT LISTENERS
+        shopBtn.addEventListener('click', openShop);
+        closeShopBtn.addEventListener('click', closeShop);
+        shopCloseFooterBtn.addEventListener('click', closeShop);
+    </script>
+</body>
+</html>
+
